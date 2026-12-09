@@ -1,4 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
+import { ApiError } from './core/http/apiClient'
+import { useAuth } from './features/auth/AuthProvider'
 import {
   Bell, Calculator, ChevronDown, CircleDollarSign, FileText, Gauge, LayoutDashboard,
   Menu, Moon, MoreHorizontal, Package, PanelLeftClose, Search, Settings, Sun,
@@ -25,13 +27,13 @@ const leads = [
 ]
 
 export default function App() {
-  const [signedIn, setSignedIn] = useState(false)
+  const { user, login, logout } = useAuth()
   const [registering, setRegistering] = useState(false)
   const [page, setPage] = useState<Page>('Dashboard')
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [dark, setDark] = useState(true)
-  if (!signedIn) return <AuthScreen registering={registering} setRegistering={setRegistering} onContinue={()=>setSignedIn(true)} dark={dark} toggleTheme={()=>setDark(!dark)}/>
+  if (!user) return <AuthScreen registering={registering} setRegistering={setRegistering} onLogin={login} dark={dark} toggleTheme={()=>setDark(!dark)}/>
   return <div className={dark ? 'app dark' : 'app'}>
     <aside className={`${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}>
       <div className="brand"><div className="brand-mark"><Zap size={22}/></div>{!collapsed && <div><strong>Lead Orbit</strong><span>Solar CRM</span></div>}<button className="mobile-close" onClick={()=>setMobileOpen(false)}><X/></button></div>
@@ -43,15 +45,26 @@ export default function App() {
       <header>
         <button className="menu" onClick={()=>setMobileOpen(true)}><Menu/></button>
         <div className="search"><Search size={19}/><input placeholder="Search leads, customers, quotations..."/><kbd>⌘ K</kbd></div>
-        <div className="header-actions"><div className="sync"><span/>Synced</div><button onClick={()=>setDark(!dark)}>{dark?<Sun/>:<Moon/>}</button><button className="notification"><Bell/><b>3</b></button><button className="profile"><span>RA</span><div><strong>Ronald Amancio</strong><small>Administrator</small></div><ChevronDown size={16}/></button></div>
+        <div className="header-actions"><div className="sync"><span/>Synced</div><button aria-label="Change theme" onClick={()=>setDark(!dark)}>{dark?<Sun/>:<Moon/>}</button><button aria-label="Notifications" className="notification"><Bell/><b>3</b></button><button className="profile" onClick={logout} title="Sign out"><span>{user.name.split(' ').map(part=>part[0]).join('').slice(0,2).toUpperCase()}</span><div><strong>{user.name}</strong><small>{user.role}</small></div><ChevronDown size={16}/></button></div>
       </header>
       <div className="content">{page === 'Dashboard' ? <Dashboard setPage={setPage}/> : page === 'Leads' ? <Leads/> : page === 'Customers' ? <Customers/> : page === 'Quotations' ? <Quotations/> : page === 'Solar Planner' ? <Planner/> : <Generic page={page}/>}</div>
     </main>
   </div>
 }
 
-function AuthScreen({registering,setRegistering,onContinue,dark,toggleTheme}:{registering:boolean;setRegistering:(value:boolean)=>void;onContinue:()=>void;dark:boolean;toggleTheme:()=>void}) {
-  return <div className={dark?'auth-page dark':'auth-page'}><section className="auth-visual"><div className="visual-orbit"><i/><b><Zap/></b></div><div className="auth-copy"><span>LEAD ORBIT SOLAR CRM</span><h1>Turn sunlight into<br/><em>lasting opportunity.</em></h1><p>Manage every customer, quotation and solar recommendation from one intelligent workspace.</p><div className="auth-proof"><div><strong>248</strong><span>Active leads</span></div><div><strong>₱18.4M</strong><span>Pipeline value</span></div><div><strong>31.8%</strong><span>Conversion</span></div></div></div></section><section className="auth-form-wrap"><button className="theme-toggle" onClick={toggleTheme}>{dark?<Sun/>:<Moon/>}</button><form className="auth-form" onSubmit={e=>{e.preventDefault();onContinue()}}><div className="auth-logo"><div className="brand-mark"><Zap/></div><div><strong>Lead Orbit</strong><span>Solar CRM</span></div></div><span className="eyebrow">{registering?'CREATE YOUR ACCOUNT':'WELCOME BACK'}</span><h2>{registering?'Start your solar journey':'Sign in to your workspace'}</h2><p>{registering?'Create a secure account and verify your email.':'Enter your details to continue to Lead Orbit.'}</p>{registering&&<label>Full name<input required placeholder="Juan Dela Cruz"/></label>}<label>Email address<input type="email" required placeholder="name@company.com"/></label><label>Password<input type="password" required placeholder="••••••••••••"/></label>{registering&&<label>Confirm password<input type="password" required placeholder="••••••••••••"/></label>}<div className="auth-options"><label><input type="checkbox"/> {registering?'I agree to the terms and privacy policy':'Remember me'}</label>{!registering&&<button type="button">Forgot password?</button>}</div><button className="primary auth-submit" type="submit">{registering?'Create account':'Sign in securely'} <ArrowUpRight/></button>{!registering&&<button type="button" className="biometric"><ShieldCheck/> Continue with passkey or fingerprint</button>}<div className="auth-switch">{registering?'Already have an account?':'New to Lead Orbit?'} <button type="button" onClick={()=>setRegistering(!registering)}>{registering?'Sign in':'Create an account'}</button></div><small className="secure-note"><ShieldCheck/> Protected by encrypted authentication and organization-level access controls.</small></form></section></div>
+function AuthScreen({registering,setRegistering,onLogin,dark,toggleTheme}:{registering:boolean;setRegistering:(value:boolean)=>void;onLogin:(email:string,password:string)=>Promise<void>;dark:boolean;toggleTheme:()=>void}) {
+  const [busy,setBusy]=useState(false)
+  const [error,setError]=useState('')
+  const submit=async(event:FormEvent<HTMLFormElement>)=>{
+    event.preventDefault()
+    setError('')
+    setBusy(true)
+    const data=new FormData(event.currentTarget)
+    try{await onLogin(String(data.get('email')||''),String(data.get('password')||''))}
+    catch(reason){setError(reason instanceof ApiError||reason instanceof Error?reason.message:'Sign-in failed.')}
+    finally{setBusy(false)}
+  }
+  return <div className={dark?'auth-page dark':'auth-page'}><section className="auth-visual"><div className="visual-orbit"><i/><b><Zap/></b></div><div className="auth-copy"><span>LEAD ORBIT SOLAR CRM</span><h1>Turn sunlight into<br/><em>lasting opportunity.</em></h1><p>Manage every customer, quotation and solar recommendation from one intelligent workspace.</p><div className="auth-proof"><div><strong>248</strong><span>Active leads</span></div><div><strong>₱18.4M</strong><span>Pipeline value</span></div><div><strong>31.8%</strong><span>Conversion</span></div></div></div></section><section className="auth-form-wrap"><button aria-label="Change theme" className="theme-toggle" onClick={toggleTheme}>{dark?<Sun/>:<Moon/>}</button><form className="auth-form" onSubmit={submit} noValidate><div className="auth-logo"><div className="brand-mark"><Zap/></div><div><strong>Lead Orbit</strong><span>Solar CRM</span></div></div><span className="eyebrow">{registering?'CREATE YOUR ACCOUNT':'WELCOME BACK'}</span><h2>{registering?'Start your solar journey':'Sign in to your workspace'}</h2><p>{registering?'Registration and email verification will be connected in the next implementation phase.':'Enter your details to continue to Lead Orbit.'}</p>{error&&<div className="form-error" role="alert">{error}</div>}<label>Email address<input name="email" type="email" inputMode="email" autoComplete="username" required maxLength={254} placeholder="name@company.com"/></label><label>Password<input name="password" type="password" autoComplete="current-password" required minLength={8} maxLength={128} placeholder="••••••••••••"/></label><div className="auth-options"><span>Sessions close after 5 minutes of inactivity.</span>{!registering&&<button type="button">Forgot password?</button>}</div><button className="primary auth-submit" type="submit" disabled={busy||registering}>{busy?'Signing in…':registering?'Registration coming next':'Sign in securely'} <ArrowUpRight/></button><div className="auth-switch">{registering?'Already have an account?':'New to Lead Orbit?'} <button type="button" onClick={()=>{setRegistering(!registering);setError('')}}>{registering?'Sign in':'Create an account'}</button></div><small className="secure-note"><ShieldCheck/> Bearer credentials stay in memory and are never written to browser storage.</small></form></section></div>
 }
 
 function PageTitle({eyebrow,title,description,action}: {eyebrow:string,title:string,description:string,action?:React.ReactNode}) {

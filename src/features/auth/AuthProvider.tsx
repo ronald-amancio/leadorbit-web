@@ -1,0 +1,85 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { apiRequest } from '../../core/http/apiClient'
+import { appConfig } from '../../core/config'
+import { tokenVault } from '../../core/security/tokenVault'
+
+export type AuthUser = {
+  userId: string
+  organizationId: string
+  name: string
+  role: string
+}
+
+type AuthResponse = {
+  accessToken: string
+  refreshToken: string
+  expiresAt: string
+  user: AuthUser
+}
+
+type AuthContextValue = {
+  user: AuthUser | null
+  login: (email: string, password: string) => Promise<void>
+  logout: () => Promise<void>
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null)
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<AuthUser | null>(null)
+
+  const logout = useCallback(async () => {
+    const refreshToken = tokenVault.get()?.refreshToken
+    tokenVault.clear()
+    setUser(null)
+    if (refreshToken) {
+      await apiRequest<void>('/api/v1/auth/logout', {
+        method: 'POST',
+        body: { refreshToken },
+        anonymous: true,
+      }).catch(() => undefined)
+    }
+  }, [])
+
+  const login = useCallback(async (email: string, password: string) => {
+    const normalizedEmail = email.trim().toLowerCase()
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail) || normalizedEmail.length > 254) {
+      throw new Error('Enter a valid email address.')
+    }
+    if (password.length < 8 || password.length > 128) {
+      throw new Error('Password must contain between 8 and 128 characters.')
+    }
+    const response = await apiRequest<AuthResponse>('/api/v1/auth/login', {
+      method: 'POST',
+      body: { email: normalizedEmail, password },
+      anonymous: true,
+    })
+    tokenVault.set(response)
+    setUser(response.user)
+  }, [])
+
+  useEffect(() => {
+    if (!user) return
+    let timer = window.setTimeout(logout, appConfig.inactivityTimeoutMs)
+    const reset = () => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(logout, appConfig.inactivityTimeoutMs)
+    }
+    const events: Array<keyof WindowEventMap> = ['pointerdown', 'keydown', 'scroll', 'touchstart']
+    events.forEach(event => window.addEventListener(event, reset, { passive: true }))
+    return () => {
+      window.clearTimeout(timer)
+      events.forEach(event => window.removeEventListener(event, reset))
+    }
+  }, [logout, user])
+
+  const value = useMemo(() => ({ user, login, logout }), [login, logout, user])
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+}
+
+export function useAuth() {
+  const context = useContext(AuthContext)
+  if (!context) throw new Error('useAuth must be used inside AuthProvider.')
+  return context
+}
+
