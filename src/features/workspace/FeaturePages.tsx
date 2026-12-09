@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { BarChart3, CheckCircle2, Download, Filter, Plus, Search, ShieldCheck, SlidersHorizontal, UserCog, Users } from 'lucide-react'
 import { downloadCsv } from '../../core/download'
 import { Overlay } from '../../components/Overlay'
+import { apiRequest } from '../../core/http/apiClient'
 
 type LeadRecord={name:string;location:string;email:string;phone:string;system:string;value:string;stage:string;followUp:string}
 const initialLeads:LeadRecord[]=[
@@ -13,7 +14,7 @@ const initialLeads:LeadRecord[]=[
 export function LeadsWorkspace(){
   const[records,setRecords]=useState(initialLeads);const[query,setQuery]=useState('');const[adding,setAdding]=useState(false)
   const filtered=records.filter(x=>Object.values(x).join(' ').toLowerCase().includes(query.toLowerCase()))
-  const submit=(event:React.FormEvent<HTMLFormElement>)=>{event.preventDefault();const data=new FormData(event.currentTarget);setRecords(items=>[...items,{name:String(data.get('name')),location:String(data.get('location')),email:String(data.get('email')),phone:String(data.get('phone')),system:String(data.get('system')||'To assess'),value:'Pending quotation',stage:'New',followUp:'Not scheduled'}]);setAdding(false)}
+  const submit=async(event:React.FormEvent<HTMLFormElement>)=>{event.preventDefault();const data=new FormData(event.currentTarget);const name=String(data.get('name')).trim();const parts=name.split(/\s+/);const record={name,location:String(data.get('location')),email:String(data.get('email')),phone:String(data.get('phone')),system:String(data.get('system')||'To assess'),value:'Pending quotation',stage:'New',followUp:'Not scheduled'};await apiRequest('/api/v1/leads',{method:'POST',body:{firstName:parts.shift()||name,lastName:parts.join(' ')||'-',email:record.email,phone:record.phone,company:record.location}});setRecords(items=>[...items,record]);setAdding(false)}
   return <><PageHeading eyebrow="SALES PIPELINE" title="Leads" text="Track prospects, follow-ups and conversion opportunities." action={<button className="primary" onClick={()=>setAdding(true)}><Plus/> Add new lead</button>}/>
     <div className="toolbar"><div className="search wide"><Search/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search leads…"/></div><button className="secondary"><Filter/> Filter</button></div>
     <article className="panel data-grid"><div className="data-row data-head"><span>Customer</span><span>System</span><span>Value</span><span>Stage</span><span>Follow-up</span></div>{filtered.map(row=><div className="data-row" key={row.email}><span><b>{row.name}</b><small>{row.location}</small></span><span>{row.system}</span><b>{row.value}</b><span className="status qualified">{row.stage}</span><span>{row.followUp}</span></div>)}</article>
