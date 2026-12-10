@@ -19,7 +19,8 @@ type AuthResponse = {
 
 type AuthContextValue = {
   user: AuthUser | null
-  login: (email: string, password: string) => Promise<void>
+  login: (email: string, password: string, turnstileToken?: string) => Promise<void>
+  loginWithGoogle: (credential: string, turnstileToken?: string) => Promise<void>
   logout: () => Promise<void>
 }
 
@@ -41,7 +42,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const login = useCallback(async (email: string, password: string) => {
+  const acceptSession = useCallback((response: AuthResponse) => {
+    tokenVault.set(response)
+    setUser(response.user)
+  }, [])
+
+  const login = useCallback(async (email: string, password: string, turnstileToken?: string) => {
     const normalizedEmail = email.trim().toLowerCase()
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail) || normalizedEmail.length > 254) {
       throw new Error('Enter a valid email address.')
@@ -51,12 +57,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     const response = await apiRequest<AuthResponse>('/api/v1/auth/login', {
       method: 'POST',
-      body: { email: normalizedEmail, password },
+      body: { email: normalizedEmail, password, turnstileToken },
       anonymous: true,
     })
-    tokenVault.set(response)
-    setUser(response.user)
-  }, [])
+    acceptSession(response)
+  }, [acceptSession])
+
+  const loginWithGoogle = useCallback(async (credential: string, turnstileToken?: string) => {
+    if (!credential) throw new Error('Google did not return a valid sign-in credential.')
+    const response = await apiRequest<AuthResponse>('/api/v1/auth/google', {
+      method: 'POST', body: { credential, turnstileToken }, anonymous: true,
+    })
+    acceptSession(response)
+  }, [acceptSession])
 
   useEffect(() => {
     if (!user) return
@@ -73,7 +86,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [logout, user])
 
-  const value = useMemo(() => ({ user, login, logout }), [login, logout, user])
+  const value = useMemo(() => ({ user, login, loginWithGoogle, logout }), [login, loginWithGoogle, logout, user])
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 
@@ -82,4 +95,5 @@ export function useAuth() {
   if (!context) throw new Error('useAuth must be used inside AuthProvider.')
   return context
 }
+
 
