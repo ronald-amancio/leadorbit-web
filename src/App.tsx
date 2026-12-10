@@ -33,6 +33,7 @@ const leads = [
 
 export default function App() {
   const { user, login, loginWithGoogle, logout } = useAuth()
+  const [showSplash, setShowSplash] = useState(true)
   const [registering, setRegistering] = useState(false)
   const [page, setPage] = useState<Page>('Dashboard')
   const [collapsed, setCollapsed] = useState(false)
@@ -43,7 +44,9 @@ export default function App() {
   const [ricoOpen, setRicoOpen] = useState(false)
   const [searchValue, setSearchValue] = useState('')
   const [syncing, setSyncing] = useState(true)
+  useEffect(()=>{const timer=window.setTimeout(()=>setShowSplash(false),3000);return()=>window.clearTimeout(timer)},[])
   useEffect(()=>{const timer=window.setTimeout(()=>setSyncing(false),6500);return()=>window.clearTimeout(timer)},[])
+  if (showSplash) return <SplashScreen/>
   if (!user) return <AuthExperience registering={registering} setRegistering={setRegistering} onLogin={login} onGoogleLogin={loginWithGoogle} dark={dark} toggleTheme={()=>setDark(!dark)}/>
   return <div className={dark ? 'app dark' : 'app'}>
     <aside className={`${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}>
@@ -62,6 +65,8 @@ export default function App() {
     {ricoOpen&&<RicoWidget onClose={()=>setRicoOpen(false)}/>}<button className="rico-fab" aria-label="Open Rico Orbit" aria-expanded={ricoOpen} onClick={()=>setRicoOpen(!ricoOpen)}><Zap/><span>Ask Rico</span></button>
   </div>
 }
+
+function SplashScreen(){return <div className="app-splash" role="status" aria-label="Lead Orbit is loading"><div className="splash-grid"/><div className="splash-orbit"><i/><i/><i/><b/></div><div className="splash-logo"><Zap/></div><div className="splash-copy"><strong>LEAD ORBIT</strong><span>SOLAR CRM</span><p>Every lead. Every opportunity. One place.</p></div><div className="splash-progress"><i/></div></div>}
 
 function AuthScreen({registering,setRegistering,onLogin,dark,toggleTheme}:{registering:boolean;setRegistering:(value:boolean)=>void;onLogin:(email:string,password:string)=>Promise<void>;dark:boolean;toggleTheme:()=>void}) {
   const [busy,setBusy]=useState(false)
