@@ -25,13 +25,29 @@ type AuthContextValue = {
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
+const sessionKey = 'leadorbit.active-session'
+
+function restoreSession(): AuthResponse | null {
+  try {
+    const raw = window.sessionStorage.getItem(sessionKey)
+    if (!raw) return null
+    const session = JSON.parse(raw) as AuthResponse
+    if (!session.accessToken || !session.refreshToken || !session.user?.userId) throw new Error('Invalid session')
+    tokenVault.set(session)
+    return session
+  } catch {
+    window.sessionStorage.removeItem(sessionKey)
+    return null
+  }
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<AuthUser | null>(null)
+  const [user, setUser] = useState<AuthUser | null>(() => restoreSession()?.user ?? null)
 
   const logout = useCallback(async () => {
     const refreshToken = tokenVault.get()?.refreshToken
     tokenVault.clear()
+    window.sessionStorage.removeItem(sessionKey)
     setUser(null)
     if (refreshToken) {
       await apiRequest<void>('/api/v1/auth/logout', {
@@ -44,6 +60,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const acceptSession = useCallback((response: AuthResponse) => {
     tokenVault.set(response)
+    window.sessionStorage.setItem(sessionKey, JSON.stringify(response))
     setUser(response.user)
   }, [])
 
@@ -95,5 +112,4 @@ export function useAuth() {
   if (!context) throw new Error('useAuth must be used inside AuthProvider.')
   return context
 }
-
 
